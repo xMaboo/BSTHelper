@@ -885,7 +885,7 @@ public sealed class PluginUI {
 			configuration.CrucibleBoardAssist=v;
 			configuration.Save();
 		}
-		SettingTip("Deals with the windows that appear while traversing a board: loot after a fight, the treasure choice, and spending a healing item when it is worth spending.");
+		SettingTip("Deals with the windows that appear while traversing a board: loot after a fight, the treasure choice, and spending a healing item when it is worth spending. Only during a run: after Start, or Run this board if you are already inside.");
 		if(configuration.CrucibleBoardAssist) {
 			ImGui.Indent();
 			bool v2=configuration.CrucibleAutoAdvance;
@@ -1123,7 +1123,7 @@ public sealed class PluginUI {
 			configuration.CrucibleAutoConfigureBmrMovement=v3;
 			configuration.Save();
 		}
-		SettingTip("While actually inside a Crucible encounter, hands BossMod a ready-made preset (\"BeastMasterCrucible\") over its own IPC and runs /bmrai follow Slot1 then /bmrai on for you, so its AI handles dodging and staying in range of your target without you having to switch it on by hand - the same mechanism OccultHelper uses for its own auto-play. Movement only: BMH never picks targets for you, so this does not touch BossMod's targeting either. The moment you leave the encounter it runs /bmrai off and restores whatever preset you had active before. Requires BossmodReborn (Tekz Fork).\n\nOn by default; only ever acts inside a Crucible board.");
+		SettingTip("While actually inside a Crucible encounter, hands BossMod a ready-made preset (\"BeastMasterCrucible\") over its own IPC and runs /bmrai follow Slot1 then /bmrai on for you, so its AI handles dodging and staying in range of your target without you having to switch it on by hand - the same mechanism OccultHelper uses for its own auto-play. Movement only: BMH never picks targets for you, so this does not touch BossMod's targeting either. The moment you leave the encounter it runs /bmrai off and restores whatever preset you had active before. Requires BossmodReborn (Tekz Fork).\n\nOn by default; only ever acts inside a Crucible board, during a run.");
 		ImGui.TextWrapped("Last result: "+CrucibleAutoPreset.LastResult);
 		if(ImGui.SmallButton("Copy Crucible diagnostics")) {
 			ImGui.SetClipboardText(CrucibleDiagnosticsReport());
@@ -1138,11 +1138,17 @@ public sealed class PluginUI {
 		}
 		ImGui.EndDisabled();
 		ImGui.SameLine();
-		ImGui.BeginDisabled(!crucibleService.IsRunning);
-		if(ImGui.Button("Stop entry")) {
-			crucibleService.Stop();
+		ImGui.BeginDisabled(!CrucibleRunning());
+		if(ImGui.Button("Stop run")) {
+			crucibleBoardService.StopRun();
 		}
 		ImGui.EndDisabled();
+		if(CrucibleRun.InCrucible&&!CrucibleRun.Active) {
+			ImGui.SameLine();
+			if(ImGui.Button("Run this board##BmhCrucibleTakeOver")) {
+				crucibleBoardService.TakeOver();
+			}
+		}
 		ImGui.Spacing();
 		ImGui.TextWrapped(crucibleService.Status);
 		ImGui.Separator();
@@ -1220,7 +1226,7 @@ public sealed class PluginUI {
 			if(ImGui.Checkbox("Automatically select team and commence battle",ref v6)) {
 				preparation.Automatic=v6;
 			}
-			ImGui.TextWrapped("While inside the duty, prepares for the displayed enemy when both fight windows open, verifies three team slots, then commences. After the transition and familiar summon, sends Snarl once. Runs even with this panel closed.");
+			ImGui.TextWrapped("While inside the duty, prepares for the displayed enemy when both fight windows open, verifies three team slots, then commences. After the transition and familiar summon, sends Snarl once. Runs even with this panel closed, but only during a run.");
 			if(ImGui.Button("Read fight and team")) {
 				preparation.Refresh();
 			}
@@ -3771,7 +3777,7 @@ public sealed class PluginUI {
 		if(DalamudApi.PlayerState.ClassJob.RowId!=43) {
 			return false;
 		}
-		if(configuration.AutoHideOverlay&&!configuration.RotationEnabled&&!autoCaptureService.IsEnabled&&!crucibleService.IsRunning&&!CrucibleEntryRules.AtLauda()) {
+		if(configuration.AutoHideOverlay&&!configuration.RotationEnabled&&!autoCaptureService.IsEnabled&&!crucibleService.IsRunning&&!CrucibleEntryRules.AtLauda()&&!CrucibleRun.InCrucible) {
 			return false;
 		}
 		return true;
@@ -3909,6 +3915,9 @@ public sealed class PluginUI {
 			Tip("Copies this summary as text. It contains no character name, world or IDs.");
 		}
 	}
+	private bool CrucibleRunning() {
+		return crucibleService.IsRunning||CrucibleRun.Active||crucibleBoardService.LoopWaiting;
+	}
 	private void DrawOverlayCrucible(bool debug) {
 		bool flag=DalamudApi.Condition[ConditionFlag.BoundByDuty];
 		if(debug) {
@@ -3966,15 +3975,22 @@ public sealed class PluginUI {
 		ImGui.Separator();
 		DrawCrucibleChores(x);
 		ImGui.Spacing();
-		if(crucibleService.IsRunning) {
+		if(CrucibleRunning()) {
 			if(ImGui.Button("Stop",new Vector2(x,0f))) {
-				crucibleService.Stop();
+				crucibleBoardService.StopRun();
 			}
+			Tip("Ends the run. Nothing is clicked, accepted or walked for you until you start again.");
+		}
+		else if(CrucibleRun.InCrucible) {
+			if(ImGui.Button("Run this board",new Vector2(x,0f))) {
+				crucibleBoardService.TakeOver();
+			}
+			Tip("Takes over the board you are already on.");
 		}
 		else if(!flag&&ImGui.Button("Start",new Vector2(x,0f))) {
 			crucibleService.Start(Math.Clamp(configuration.CrucibleBoard,0,BeastmasterCrucibleService.BoardNames.Length-1),configuration.CrucibleRecommendedTeam);
 		}
-		if(flag&&configuration.CrucibleBoardAssist) {
+		if(flag&&CrucibleRun.Active&&configuration.CrucibleBoardAssist) {
 			bool paused=crucibleBoardService.Paused;
 			if(paused) {
 				ImGui.PushStyleColor(ImGuiCol.Text,OverlayGreen);

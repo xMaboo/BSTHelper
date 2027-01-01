@@ -128,6 +128,24 @@ public sealed class CrucibleBoardService : IDisposable {
 	public string BuffStatus => $"Blink: {Describe(tomeState)}. Reflect: {Describe(reflectState)}. Essence: {Describe(essenceState)}. Auto-potion: {Describe(autoPotionState)}. Merchant's Eye: {Describe(merchantsEyeState)}. Thief's Eye: {Describe(thiefsEyeState)}.";
 	public string FeatherStatus { get; private set; }="not evaluated";
 	public string BranchPlan { get; private set; }="No branch reached yet.";
+	/// <summary>A finished board is about to be entered again.</summary>
+	public bool LoopWaiting => repeatPending;
+	/// <summary>Ends the run: no more entry, board handling or looping until the player starts again.</summary>
+	public void StopRun() {
+		repeatPending=false;
+		entry.Stop();
+		if(advancing) {
+			StopAdvance("the run was stopped");
+		}
+		Status="Stopped - the board is yours";
+	}
+	/// <summary>Starts a run on the board the player is already standing on.</summary>
+	public void TakeOver() {
+		if(CrucibleRun.InCrucible&&DalamudApi.PlayerState.ClassJob.RowId==43) {
+			Paused=false;
+			CrucibleRun.Begin("taken over on the board");
+		}
+	}
 	public void TogglePause() {
 		Paused=!Paused;
 		if(Paused&&advancing) {
@@ -168,7 +186,7 @@ public sealed class CrucibleBoardService : IDisposable {
 		}
 		nextTickUtc=utcNow.AddMilliseconds(250.0);
 		if(advancing) {
-			string text=AdvanceBlocker();
+			string text=(CrucibleRun.Active?AdvanceBlocker():"the run ended");
 			if(text!=null) {
 				StopAdvance(text);
 				return;
@@ -185,6 +203,11 @@ public sealed class CrucibleBoardService : IDisposable {
 			OccupiedSlots=CrucibleContents.OccupiedItemSlots();
 			if(CruciblePetParty.IsOpen) {
 				CruciblePetParty.Familiars();
+			}
+			// Everything above only reads. Everything below clicks or walks, so it needs a run.
+			if(!CrucibleRun.Active) {
+				Status="Not running - press "+(CrucibleRun.InCrucible?"Run this board":"Start")+" to begin";
+				return;
 			}
 			if(utcNow<nextActionUtc) {
 				return;
@@ -287,11 +310,16 @@ public sealed class CrucibleBoardService : IDisposable {
 		}
 	}
 	private void HandleConfirmation(DateTime now) {
+		if(!CrucibleRun.InCrucible&&!entry.OwnsConfirmations) {
+			Status="A confirmation is open that is not part of the run - leaving it to you";
+			return;
+		}
 		string value=((now<=confirmExpectedUntilUtc&&confirmBecause.Length>0)?confirmBecause:"nothing here declared it, and a confirmation means what it says");
 		if(CrucibleUi.ConfirmYes()) {
 			confirmExpectedUntilUtc=DateTime.MinValue;
 			nextActionUtc=now.AddMilliseconds(800.0);
 			Status=$"Confirmed - {value} ({CrucibleUi.LastYesNo})";
+			DalamudApi.Log.Information("Board assist: {Status}",Status);
 		}
 		else {
 			nextActionUtc=now.AddSeconds(2.0);

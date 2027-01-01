@@ -135,7 +135,7 @@ public sealed class BeastmasterRotationRunner : IDisposable {
 			rotation.ObserveFamiliar(BeastmasterGaugeSnapshot.Read());
 			uint territoryType=DalamudApi.ClientState.TerritoryType;
 			bool flag=territoryType-1339<=4;
-			bool flag2=flag;
+			bool flag2=flag&&CrucibleRun.Active;
 			int num;
 			if(flag2&&configuration.CrucibleAutoConfigureBmrMovement) {
 				num=(bossMod.InCrucibleEncounter?1:0);

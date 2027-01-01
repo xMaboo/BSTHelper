@@ -13,6 +13,7 @@ public sealed class CruciblePreparationService : IDisposable {
 	private bool awaitingBattle;
 	private bool readyToCommence;
 	private bool windowsWereOpen;
+	private bool runWasActive;
 	private string stableEnemy="";
 	private int attempts;
 	private DateTime retryAt;
@@ -121,9 +122,20 @@ public sealed class CruciblePreparationService : IDisposable {
 			windowsWereOpen=windowsOpen;
 			return;
 		}
+		if(runWasActive&&!CrucibleRun.Active) {
+			battleStart.Cancel();
+			awaitingBattle=false;
+			readyToCommence=false;
+			pendingId=0;
+			if(Running&&autoRun) {
+				Running=false;
+				Status="Preparation stopped: the run ended.";
+			}
+		}
+		runWasActive=CrucibleRun.Active;
 		bool num=windowsWereOpen&&!windowsOpen;
 		windowsWereOpen=windowsOpen;
-		if(num&&DalamudApi.Condition[ConditionFlag.BoundByDuty]&&battleStart.ArmFromObservedStart()) {
+		if(num&&CrucibleRun.Active&&DalamudApi.Condition[ConditionFlag.BoundByDuty]&&battleStart.ArmFromObservedStart()) {
 			Status=battleStart.Status;
 		}
 		bool flag=battleStart.Tick();
@@ -160,7 +172,7 @@ public sealed class CruciblePreparationService : IDisposable {
 			return;
 		}
 		if(!Running) {
-			if(!Automatic) {
+			if(!Automatic||!CrucibleRun.Active) {
 				return;
 			}
 			if(attempted) {

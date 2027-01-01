@@ -95,6 +95,12 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 	private const int ManualChoiceSeconds=900;
 	private static Vector3 LaudaPosition => CrucibleEntryRules.LaudaPosition;
 	public bool IsRunning => step!=Step.Idle;
+	/// <summary>True while this is working through Lauda's windows itself, so a yes/no dialog there is its own.</summary>
+	public bool OwnsConfirmations => step switch {
+		Step.Idle or Step.Prepare or Step.Travel or Step.Entering => false,
+		Step.Challenge => !configuration.CrucibleManuallyChooseFamiliars,
+		_ => true
+	};
 	public string Status { get; private set; }="Ready. Choose a board and team option.";
 	private string BoardName => BoardNames[board];
 	private TimeSpan Buffer => TimeSpan.FromMilliseconds(Math.Clamp(configuration.CrucibleGridBufferMs,5,500));
@@ -121,6 +127,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		levelSuggested=false;
 		board=selectedBoard;
 		recommended=useRecommended;
+		CrucibleRun.Begin("entry started");
 		if(configuration.CrucibleRepairEnabled||configuration.CrucibleFoodItemId!=0) {
 			prepStage=0;
 			prepAttempts=0;
@@ -169,7 +176,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				return;
 			}
 			Status=$"Repairing gear ({num}%).";
-			if(CrucibleUi.YesNoOpen) {
+			if(CrucibleUi.YesNoOpen&&CrucibleChores.RepairWindowOpen) {
 				CrucibleUi.ConfirmYes();
 			}
 			else if(CrucibleChores.RepairWindowOpen) {
@@ -204,6 +211,11 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		}
 	}
 	public void Stop(string message="Stopped.") {
+		EndEntry(message);
+		CrucibleRun.End(message);
+	}
+	/// <summary>Finishes the entry steps without ending the run, which carries on across the board.</summary>
+	private void EndEntry(string message) {
 		if(levelOpenedNotebook&&CrucibleBestiaryReader.IsOpen) {
 			CrucibleBestiaryReader.Close();
 		}
@@ -244,6 +256,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		}
 	}
 	private unsafe void Update(IFramework framework) {
+		CrucibleRun.Tick(IsRunning);
 		if(!IsRunning) {
 			return;
 		}
@@ -265,7 +278,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				Stop("Stopped: logged out.");
 			}
 			else if(this.step==Step.Entering&&DalamudApi.Condition[ConditionFlag.BoundByDuty]) {
-				Stop("Entered the Crucible. Entry complete; encounter movement is handled by BossmodReborn.");
+				EndEntry("Entered the Crucible. Entry complete; encounter movement is handled by BossmodReborn.");
 			}
 			else if(DalamudApi.PlayerState.ClassJob.RowId!=43) {
 				Stop("Stopped: job changed.");
