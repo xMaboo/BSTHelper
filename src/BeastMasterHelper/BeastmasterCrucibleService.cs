@@ -783,6 +783,12 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				return;
 			}
 			scanSeen=null;
+			if(scanTries<3&&DateTime.UtcNow>scanHoverAt.AddMilliseconds(500.0*(scanTries+1))) {
+				// The first hover after the window or page opens can be dropped; point at it again.
+				scanTries++;
+				CrucibleBestiaryReader.Hover(num,leave: true);
+				CrucibleBestiaryReader.Hover(num);
+			}
 			if(DateTime.UtcNow>scanHoverAt.AddSeconds(2.0)) {
 				DalamudApi.Log.Warning("Bestiary hover for No.{Id} never showed it: pane id {Viewed}, name '{Name}', rank {Rank}.",num,num2,text,num3);
 				scanMisses++;

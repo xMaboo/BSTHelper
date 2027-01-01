@@ -992,14 +992,14 @@ public sealed class PluginUI {
 		SettingTip("How long to wait after the Bestiary grid confirms an unselect, a select or a page switch before the next one, in Level Up and Suggested Team modes. Lower is faster (5 is the minimum); raise it if a click is ever missed. Default 50.");
 		if(configuration.CrucibleLevelUpBeasts) {
 			int num=CrucibleBeastRank.BoardRankCap(Math.Clamp(configuration.CrucibleBoard,0,BeastmasterCrucibleService.BoardNames.Length-1));
-			ImGui.TextWrapped($"Fields the three lowest-ranked familiars that can still gain here: below the board's rank cap ({num}), or at it with the exp bar not yet full. "+"Caps: 5, 10, 15, 20 and 25 for the boards in order.");
+			ImGui.TextWrapped("Fields the lowest-ranked familiars by their real Beast Rank, not the rank the board syncs them down to.");
 			int data2=configuration.CrucibleLevelRescanEvery;
 			ImGui.SetNextItemWidth(100f);
 			if(ImGui.InputInt("Re-read all familiars every N runs",ref data2)) {
 				configuration.CrucibleLevelRescanEvery=Math.Clamp(data2,1,100);
 				configuration.Save();
 			}
-			SettingTip("Reading all fifty familiars' rank and exp takes a while, and the pick rarely changes from one run to the next. The runs in between keep the same team and skip the Bestiary entirely. 1 reads every run.");
+			SettingTip("1 reads every run, so the team is always the lowest-ranked familiars. Higher keeps the same team for that many runs and skips the Bestiary, but familiars gain about a rank a run, so the team soon stops being the lowest.");
 			ImGui.TextWrapped(CrucibleBestiaryReader.Describe(configuration.CrucibleBeastRankLearned,configuration.CrucibleBeastRankFallback,num-1));
 			DrawCrucibleBeastRankFallback();
 		}

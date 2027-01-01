@@ -89,7 +89,7 @@ public sealed class BeastmasterConfiguration : IPluginConfiguration {
 	public bool CrucibleLoopSelectedBoard { get; set; }
 	public bool CrucibleLevelUpBeasts { get; set; }
 	public bool CrucibleManuallyChooseFamiliars { get; set; }
-	public int CrucibleLevelRescanEvery { get; set; }=10;
+	public int CrucibleLevelRescanEvery { get; set; }=1;
 	public int CrucibleGridBufferMs { get; set; }=50;
 	public int CrucibleLevelRunsSinceScan { get; set; }
 	public Dictionary<uint,int> CrucibleBeastRankLearned { get; set; }=new Dictionary<uint,int>();
@@ -292,6 +292,14 @@ public sealed class BeastmasterConfiguration : IPluginConfiguration {
 				UpdateIntervalMs=5;
 			}
 			Version=15;
+			Save();
+		}
+		if(Version<16) {
+			// A run is worth about a rank, so a team kept for ten runs outlevels the familiars left out of it.
+			if(CrucibleLevelRescanEvery==10) {
+				CrucibleLevelRescanEvery=1;
+			}
+			Version=16;
 			Save();
 		}
 	}
