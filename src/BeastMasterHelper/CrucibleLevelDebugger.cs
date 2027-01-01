@@ -330,7 +330,7 @@ public sealed class CrucibleLevelDebugger {
 			Row row=RowFor(id);
 			row.Rank=num2 ?? row.Rank;
 			row.Exp=num3 ?? row.Exp;
-			row.ExpRaw=string.Join("/",from t in Raw("XBMMonsterNotebook",261,262)
+			row.ExpRaw=string.Join("/",from t in Raw("XBMMonsterNotebook",CrucibleBestiaryReader.ExpCurrentValue,CrucibleBestiaryReader.ExpMaxValue)
 				select t.Substring(t.LastIndexOf(' ')+1));
 			row.Seen=DateTime.Now;
 			row.Source="single read (not saved)";
@@ -383,11 +383,11 @@ public sealed class CrucibleLevelDebugger {
 						(long,long) valueOrDefault3=tuple.GetValueOrDefault();
 						configuration.CrucibleBeastExpRaw[num2.Value]=$"{valueOrDefault3.Item1}/{valueOrDefault3.Item2}";
 					}
-					Add($"No.{num,2} {new CrucibleBestiaryEntry(num,Selected: false,null).Name,-16} rank {valueOrDefault,2}  exp {valueOrDefault2}%   raw: {string.Join(" | ",Raw("XBMMonsterNotebook",261,262))}");
+					Add($"No.{num,2} {new CrucibleBestiaryEntry(num,Selected: false,null).Name,-16} rank {valueOrDefault,2}  exp {valueOrDefault2}%   raw: {string.Join(" | ",Raw("XBMMonsterNotebook",CrucibleBestiaryReader.ExpCurrentValue,CrucibleBestiaryReader.ExpMaxValue))}");
 					Row row=RowFor(num);
 					row.Rank=valueOrDefault;
 					row.Exp=valueOrDefault2;
-					row.ExpRaw=string.Join("/",from t in Raw("XBMMonsterNotebook",261,262)
+					row.ExpRaw=string.Join("/",from t in Raw("XBMMonsterNotebook",CrucibleBestiaryReader.ExpCurrentValue,CrucibleBestiaryReader.ExpMaxValue)
 						select t.Substring(t.LastIndexOf(' ')+1));
 					row.Seen=DateTime.Now;
 					row.Source="scan (saved)";

@@ -31,6 +31,13 @@ public static class CrucibleBeastRank {
 			_ => 15,
 		};
 	}
+	// A board syncs familiars down to its rank cap, so the real rank is preferred over the one shown.
+	public static int? ParseRank(string shown,string actual) {
+		if(int.TryParse(actual?.Trim().Trim('(',')'),out var value)&&value>0) {
+			return value;
+		}
+		return int.TryParse(shown?.Trim(),out value)&&value>0?value:null;
+	}
 	public static uint MonsterIdFor(int catalogueId) {
 		return (uint)(242000+catalogueId);
 	}

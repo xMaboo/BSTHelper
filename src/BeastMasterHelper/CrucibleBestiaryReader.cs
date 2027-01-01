@@ -10,7 +10,12 @@ internal static class CrucibleBestiaryReader {
 	public const int PageSize=25;
 	private const int GridBase=24;
 	private const int GridStride=8;
+	// Detail pane, as dumped from the live window: 258 "10" (rank as synced to the board), 259 "(11)" (real rank),
+	// 261 "1031/1031" (HP text), 262 "14/100" (exp text), 263 and 264 the same exp as numbers.
 	private const int RankValue=258;
+	private const int TrueRankValue=259;
+	public const int ExpCurrentValue=263;
+	public const int ExpMaxValue=264;
 	private const int DetailMonsterIdValue=231;
 	public static string LastResult { get; private set; }="not read";
 	public unsafe static bool IsOpen => Unit()!=null;
@@ -120,66 +125,35 @@ internal static class CrucibleBestiaryReader {
 		if(ptr==null) {
 			return null;
 		}
-		// Try multiple atkValue indices for rank, since game patches may shift the layout
-		// Beast rank values are typically 1-50, so validate the result is in a sane range
-		for(int idx=250; idx<=270; idx++) {
-			if(idx>=ptr->AtkValuesCount) {
-				continue;
-			}
-			AtkValue atkValue=ptr->AtkValues[idx];
-			AtkValueType atkValueType=atkValue.Type&AtkValueType.TypeMask;
-			int? result=null;
-			if((atkValueType==AtkValueType.String||atkValueType==AtkValueType.ConstString||atkValueType==AtkValueType.ManagedString)?true:false) {
-				if(int.TryParse(atkValue.String.ToString(),out var parsed)) {
-					result=parsed;
-				}
-			}
-			else {
-				result=atkValueType switch {
-					AtkValueType.Int => (int?)atkValue.Int,
-					AtkValueType.UInt => (int)atkValue.UInt,
-					_ => null,
-				};
-			}
-			if(result.HasValue && result.Value>=1 && result.Value<=50) {
-				return result;
-			}
-		}
-		return null;
+		return CrucibleBeastRank.ParseRank(RankText(ptr,RankValue),RankText(ptr,TrueRankValue));
 	}
-	public unsafe static int? ViewedExpPercent() {
-		AtkUnitBase* ptr=Unit();
-		if(ptr==null) {
-			return null;
+	private unsafe static string RankText(AtkUnitBase* unit,int i) {
+		if(i>=unit->AtkValuesCount) {
+			return string.Empty;
 		}
-		long? num=Numeric(ptr,261);
-		long? num2=Numeric(ptr,262);
-		bool flag=!num.HasValue;
-		if(!flag) {
-			bool flag2=((!num2.HasValue||num2.GetValueOrDefault()<=0)?true:false);
-			flag=flag2;
-		}
-		if(flag) {
-			return null;
-		}
-		return (int)Math.Min(100L,num.Value*100/num2.Value);
+		AtkValue atkValue=unit->AtkValues[i];
+		return (atkValue.Type&AtkValueType.TypeMask) switch {
+			AtkValueType.String or AtkValueType.ConstString or AtkValueType.ManagedString => atkValue.String.ToString(),
+			AtkValueType.Int => atkValue.Int.ToString(),
+			AtkValueType.UInt => atkValue.UInt.ToString(),
+			_ => string.Empty,
+		};
+	}
+	public static int? ViewedExpPercent() {
+		(long Current,long Max)? exp=ViewedExpRaw();
+		return exp.HasValue?(int)Math.Min(100L,exp.Value.Current*100/exp.Value.Max):null;
 	}
 	public unsafe static (long Current,long Max)? ViewedExpRaw() {
 		AtkUnitBase* ptr=Unit();
 		if(ptr==null) {
 			return null;
 		}
-		long? num=Numeric(ptr,261);
-		long? num2=Numeric(ptr,262);
-		bool flag=!num.HasValue;
-		if(!flag) {
-			bool flag2=((!num2.HasValue||num2.GetValueOrDefault()<=0)?true:false);
-			flag=flag2;
+		long? current=Numeric(ptr,ExpCurrentValue);
+		long? max=Numeric(ptr,ExpMaxValue);
+		if(!current.HasValue||!max.HasValue||max.Value<=0) {
+			return null;
 		}
-		if(!flag) {
-			return (num.Value,num2.Value);
-		}
-		return null;
+		return (current.Value,max.Value);
 	}
 	public unsafe static string ViewedName() {
 		AtkUnitBase* ptr=Unit();

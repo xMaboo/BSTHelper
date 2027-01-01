@@ -29,10 +29,8 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		LevelClear,
 		LevelOpen,
 		LevelScan,
-		LevelCloseBestiary,
-		LevelOpenPetParty,
-		LevelFillPetParty,
-		LevelClosePetParty,
+		LevelClose,
+		LevelFill,
 		Prepare
 	}
 	private readonly BeastmasterNavigationService navigation;
@@ -232,18 +230,14 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		case Step.Prepare:
 		return 700;
 		case Step.LevelScan:
-			return 0;
-		case Step.LevelCloseBestiary:
-			return 500;
-		case Step.LevelOpenPetParty:
-			return 500;
-		case Step.LevelFillPetParty:
-			return 0;
+		return 0;
+		case Step.LevelFill:
+		return 0;
 		case Step.VerifyTeam:
 		case Step.LevelClear:
 		case Step.LevelOpen:
-		case Step.LevelClosePetParty:
-			return 500;
+		case Step.LevelClose:
+		return 500;
 		default:
 		return 1000;
 		}
@@ -369,16 +363,16 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				DifficultyTick();
 				break;
 				case Step.Team:
-					if(CrucibleUi.Has("Challenge This Board")) {
-						if(configuration.CrucibleManuallyChooseFamiliars) {
-							Status="Manually select your familiars, then click Challenge This Board.";
-							return;
-						}
-						if(configuration.CrucibleSuggestedTeamMode&&CrucibleSuggestedTeam.EntryPool(configuration).Count>0) {
+				if(CrucibleUi.Has("Challenge This Board")) {
+					if(configuration.CrucibleManuallyChooseFamiliars) {
+						Status="Manually select your familiars, then click Challenge This Board.";
+						return;
+					}
+					if(configuration.CrucibleSuggestedTeamMode&&CrucibleSuggestedTeam.EntryPool(configuration).Count>0) {
 						levelSuggested=true;
 						levelAttempts=0;
 						levelPending=0;
-						Advance(Step.LevelOpenPetParty,"Suggested Team Mode: setting the guide's entry team.",90);
+						Advance(Step.LevelClear,"Suggested Team Mode: setting the guide's entry team.",90);
 					}
 					else if(configuration.CrucibleLevelUpBeasts&&LevelTeamStillGood()) {
 						configuration.CrucibleLevelRunsSinceScan++;
@@ -424,18 +418,12 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				case Step.LevelScan:
 				LevelScan();
 				break;
-				case Step.LevelCloseBestiary:
-					LevelCloseBestiary();
-					break;
-				case Step.LevelOpenPetParty:
-					LevelOpenPetParty();
-					break;
-				case Step.LevelFillPetParty:
-					LevelFillPetParty();
-					break;
-				case Step.LevelClosePetParty:
-					LevelClosePetParty();
-					break;
+				case Step.LevelClose:
+				LevelClose();
+				break;
+				case Step.LevelFill:
+				LevelFill();
+				break;
 				case Step.ApplyPreset:
 				if(CrucibleContents.PresetPreviewWaiting) {
 					Status=(CrucibleContents.ApplyPresetTeam()?"Applied the recommended team; waiting for the preview to close.":"Waiting for Apply in the recommended-team preview.");
@@ -566,7 +554,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 			levelPending=0;
 			levelRecheck=true;
 			levelAttempts=0;
-			Advance(Step.LevelClosePetParty,"Closing the Master's Bestiary to refresh the team list.",60);
+			Advance(Step.LevelClose,"Closing the Master's Bestiary to refresh the team list.",60);
 			return false;
 		}
 		Status="Waiting for the team window to show the change.";
@@ -632,7 +620,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				suggestedCleared=false;
 				suggestedPagesClear=0;
 				pageWaitTarget=0;
-				Advance(Step.LevelOpenPetParty,"Clearing the team before registering the guide's entry team.",120);
+				Advance(Step.LevelFill,"Clearing the team before registering the guide's entry team.",120);
 				return;
 			}
 			if(levelRecheckDone) {
@@ -640,7 +628,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				levelPending=0;
 				levelActionAt=DateTime.MinValue;
 				fillPage=0;
-				Advance(Step.LevelOpenPetParty,"Re-checking the team after the refresh.",120);
+				Advance(Step.LevelFill,"Re-checking the team after the refresh.",120);
 				return;
 			}
 			scanIds=new List<int>();
@@ -751,9 +739,8 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 			int? num3=CrucibleBestiaryReader.ViewedRank();
 			string text=CrucibleBestiaryReader.ViewedName();
 			int? num4=CrucibleBestiaryReader.ViewedExpPercent();
-			string name=new CrucibleBestiaryEntry(num,Selected: false,null).Name;
-			bool flag=name.Length==0||string.Equals(text,name,StringComparison.OrdinalIgnoreCase);
-			if(num3.HasValue) {
+			bool paneShowsIt=num2==CrucibleBeastRank.MonsterIdFor(num);
+			if(paneShowsIt&&num3.HasValue) {
 				int valueOrDefault=num3.GetValueOrDefault();
 				if(num4.HasValue) {
 					int valueOrDefault2=num4.GetValueOrDefault();
@@ -782,7 +769,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 					return;
 				}
 			}
-			if(!num3.HasValue||!num4.HasValue) {
+			if(paneShowsIt) {
 				if(scanSeen!=-1) {
 					scanSeen=-1;
 					scanSeenAt=DateTime.UtcNow;
@@ -853,6 +840,11 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 			CrucibleBestiaryReader.Hover(scanLastHover,leave: true);
 		}
 		scanLastHover=0;
+		DalamudApi.Log.Information("Level Up Beasts: scan read {Ok}, unreadable or locked {Locked}, missed {Missed}; {Known} rank(s) known.",scanOk,scanLocked,scanMisses,configuration.CrucibleBeastRankLearned.Count);
+		if(configuration.CrucibleBeastRankLearned.Count==0) {
+			Stop("Level Up Beasts: "+(problem ?? "no familiar's rank could be read")+", so the lowest-ranked familiars are not known.");
+			return;
+		}
 		configuration.CrucibleLevelRunsSinceScan=1;
 		configuration.Save();
 		if(problem!=null) {
@@ -862,11 +854,42 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		levelPending=0;
 		levelActionAt=DateTime.MinValue;
 		fillPage=0;
-		// Close the bestiary first, then open Pet Party to register the team
+		Advance(Step.LevelFill,$"Read {scanOk} familiar rank(s); choosing the lowest-ranked familiars.",120);
+	}
+	private void LevelClose() {
 		if(CrucibleBestiaryReader.IsOpen) {
-			CrucibleBestiaryReader.Close();
+			if(!(DateTime.UtcNow<levelActionAt)) {
+				CrucibleBestiaryReader.Close();
+				levelActionAt=DateTime.UtcNow.AddSeconds(1.5);
+				if(++levelAttempts>6) {
+					Stop("Level Up Beasts: could not close the Master's Bestiary.");
+				}
+			}
+			return;
 		}
-		Advance(Step.LevelCloseBestiary,$"Read {scanOk} familiar rank(s); choosing the lowest-ranked familiars.",120);
+		levelOpenedNotebook=false;
+		if(levelRecheck) {
+			if(DateTime.UtcNow<levelActionAt) {
+				return;
+			}
+			levelRecheck=false;
+			if(!levelRecheckDone) {
+				levelRecheckDone=true;
+				levelAttempts=0;
+				Advance(Step.LevelOpen,"Reopening the Master's Bestiary to confirm the team.",90);
+				return;
+			}
+		}
+		List<CrucibleFamiliar> roster=CruciblePetParty.Familiars();
+		HashSet<int> hashSet=LevelRegistered(roster);
+		if(hashSet.Count==0) {
+			Stop("Level Up Beasts: no familiar is registered after filling, so it stopped before challenging.");
+			return;
+		}
+		string text=string.Join(", ",from id in hashSet
+			orderby id
+			select $"{FamiliarName(id)} ({CrucibleBeastRank.EffectiveRank(configuration.CrucibleBeastRankLearned,configuration.CrucibleBeastRankFallback,id)})");
+		Advance(Step.Challenge,"Team set: "+text+". Waiting for Challenge This Board.");
 	}
 	private static bool PageShown(int page) {
 		List<int> list=(from c in CrucibleBestiaryReader.Cells()
@@ -897,179 +920,170 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 		pageWaitTarget=page;
 		pageWaitUntil=DateTime.UtcNow.AddMilliseconds(1500.0);
 	}
-	private void LevelCloseBestiary() {
-		if(CrucibleBestiaryReader.IsOpen) {
-			if(!(DateTime.UtcNow < levelActionAt)) {
-				CrucibleBestiaryReader.Close();
-				levelActionAt = DateTime.UtcNow.AddSeconds(1.5);
-				if(++levelAttempts > 6) {
-					Stop("Level Up Beasts: could not close the Master's Bestiary.");
+	private void LevelFill() {
+		if(!CrucibleBestiaryReader.IsOpen) {
+			Stop("Level Up Beasts: the Master's Bestiary closed before the team was filled.");
+			return;
+		}
+		List<CrucibleFamiliar> list=CruciblePetParty.Familiars();
+		if(list.Count==0&&levelTeamOverride.Count==0&&CrucibleBestiaryReader.Cells().Count==0) {
+			Status="Waiting for the team list to load.";
+		}
+		else {
+			if(!LevelToggleSettled(list)) {
+				return;
+			}
+			HashSet<int> registered=LevelRegistered(list);
+			int num=CrucibleBeastRank.BoardRankCap(board);
+			int num2=CrucibleBeastRank.BoardTeamSize(board);
+			List<int> wanted;
+			if(levelSuggested) {
+				IReadOnlyList<int> guidePool=CrucibleSuggestedTeam.EntryPool(configuration);
+				List<int> list2=new List<int>();
+				foreach(int item in guidePool.Where(IsUnlockedFamiliar)) {
+					list2.Add(item);
+				}
+				foreach(int item2 in guidePool.Where((int id) => !IsUnlockedFamiliar(id))) {
+					BeastKin kin=BeastmasterKinship.KinOf(item2);
+					int num3=((kin!=BeastKin.Unknown)?Enumerable.Range(1,50).FirstOrDefault((int n) => !list2.Contains(n)&&!guidePool.Contains(n)&&IsUnlockedFamiliar(n)&&BeastmasterKinship.KinOf(n)==kin):0);
+					if(num3==0) {
+						num3=(from n in Enumerable.Range(1,50)
+							where !list2.Contains(n)&&!guidePool.Contains(n)&&IsUnlockedFamiliar(n)
+							orderby CrucibleBeastRank.EffectiveRank(configuration.CrucibleBeastRankLearned,configuration.CrucibleBeastRankFallback,n).GetValueOrDefault() descending,n
+							select n).FirstOrDefault();
+					}
+					if(num3!=0) {
+						list2.Add(num3);
+					}
+				}
+				wanted=list2.Take(num2).ToList();
+			}
+			else {
+				List<(int catalogueId, int rank)> candidates = new List<(int, int)>();
+				for(int catalogueId = 1; catalogueId <= 50; catalogueId++) {
+					if(!IsUnlockedFamiliar(catalogueId)) continue;
+					int? rank = CrucibleBeastRank.EffectiveRank(
+						configuration.CrucibleBeastRankLearned,
+						configuration.CrucibleBeastRankFallback,
+						catalogueId);
+					candidates.Add((catalogueId, rank ?? 1));
+				}
+				wanted = candidates
+					.OrderBy(c => c.rank)
+					.ThenBy(c => c.catalogueId)
+					.Take(num2)
+					.Select(c => c.catalogueId)
+					.ToList();
+			}
+			if(!levelSuggested&&wanted.Count<num2) {
+				IEnumerable<int> collection = Enumerable.Range(1, 50)
+					.Where(id => !wanted.Contains(id) && IsUnlockedFamiliar(id))
+					.Take(num2 - wanted.Count);
+				wanted.AddRange(collection);
+			}
+			int changeId=registered.OrderBy((int id) => id).FirstOrDefault((int id) => !wanted.Contains(id));
+			bool flag=false;
+			if(levelSuggested&&!suggestedCleared) {
+				IEnumerable<int> second=from e in CrucibleBestiaryReader.Page()
+					where e.Selected
+					select e.CatalogueId;
+				changeId=(from id in registered.Union(second)
+					where !levelTeamOverride.TryGetValue(id,out var value2)||value2
+					orderby id
+					select id).FirstOrDefault();
+				if(changeId==0) {
+					if(PageSwitchPending()) {
+						return;
+					}
+					List<int> list3=(from c in CrucibleBestiaryReader.Cells()
+						select c.CatalogueId).ToList();
+					if(list3.Count==0) {
+						Status="Waiting for the Bestiary page to draw.";
+						return;
+					}
+					int num4=PageOf(list3);
+					suggestedPagesClear|=num4;
+					if(suggestedPagesClear==3) {
+						suggestedCleared=true;
+						levelActionAt=DateTime.UtcNow+Buffer;
+						Status="The team is empty; registering the guide's team.";
+					}
+					else if(!(DateTime.UtcNow<levelActionAt)) {
+						fillPage=((num4!=1)?1:2);
+						PressPage(fillPage);
+						Status=$"Checking page {fillPage} for anyone still selected.";
+					}
+					return;
+				}
+				if(CrucibleBestiaryReader.IsRegistered(changeId)==false) {
+					levelTeamOverride[changeId]=false;
+					return;
 				}
 			}
-			return;
-		}
-		levelOpenedNotebook = false;
-		levelAttempts = 0;
-		Advance(Step.LevelOpenPetParty, "Opening the team window.", 90);
-	}
-
-	private void LevelOpenPetParty() {
-		if(CruciblePetParty.IsOpen) {
-			levelAttempts = 0;
-			Advance(Step.LevelFillPetParty, "Registering the lowest-ranked familiars.", 120);
-			return;
-		}
-		if(DateTime.UtcNow < levelActionAt) return;
-		if(++levelAttempts > 6) {
-			Stop("Level Up Beasts: the team window did not open.");
-			return;
-		}
-		// Try to open the Pet Party window from the board layout
-		if(CrucibleUi.ClickIn("XBMContentsMainHUD", "Team Composition")) {
-			levelActionAt = DateTime.UtcNow.AddSeconds(2.0);
-			Status = "Opening the team window.";
-		} else {
-			Status = "Waiting for the team window to open.";
-		}
-	}
-
-	private void LevelFillPetParty() {
-		if(!CruciblePetParty.IsOpen) {
-			Status = "Waiting for the team window to open.";
-			return;
-		}
-
-		int cap = CrucibleBeastRank.BoardRankCap(board);
-		int num2 = CrucibleBeastRank.BoardTeamSize(board);
-
-		// Build wanted list from known ranks, lowest first, under the board's cap.
-		// If no ranks learned yet, field every unlocked beast so ranks get read.
-		List<int> wanted;
-		if(configuration.CrucibleBeastRankLearned.Count == 0) {
-			wanted = Enumerable.Range(1, 50)
-				.Where(IsUnlockedFamiliar)
-				.OrderBy(id => id)
-				.Take(num2)
-				.ToList();
-		} else {
-			wanted = new List<int>();
-			foreach(int catalogueId in Enumerable.Range(1, 50).Where(IsUnlockedFamiliar)) {
-				int? rank = CrucibleBeastRank.EffectiveRank(
-					configuration.CrucibleBeastRankLearned,
-					configuration.CrucibleBeastRankFallback,
-					catalogueId);
-				if(!rank.HasValue) continue;
-				if(rank.Value < cap) wanted.Add(catalogueId);
-				else if(rank.Value == cap) {
-					if(!configuration.CrucibleBeastExpLearned.TryGetValue(CrucibleBeastRank.MonsterIdFor(catalogueId), out var exp)) wanted.Add(catalogueId);
-					else if(exp < 100) wanted.Add(catalogueId);
+			else if(changeId==0) {
+				if(wanted.Count==0) {
+					Stop($"Level Up Beasts: every familiar is at this board's rank cap of {num} with a full exp bar, so nothing was selected.");
+					return;
+				}
+				changeId=wanted.FirstOrDefault((int id) => !registered.Contains(id));
+				flag=true;
+			}
+			if(changeId==0) {
+				levelAttempts=0;
+				Advance(Step.LevelClose,"Team filled; closing the Master's Bestiary.",60);
+				return;
+			}
+			string text=FamiliarName(changeId);
+			if(DateTime.UtcNow<levelActionAt) {
+				return;
+			}
+			if(levelAttempts>=14) {
+				Stop("Level Up Beasts: could not settle the team.");
+			}
+			else if(!CrucibleBestiaryReader.Cells().Any((CrucibleBestiaryReader.GridCell c) => c.CatalogueId==changeId)) {
+				if(!PageSwitchPending()) {
+					int num5=(familiarPage.TryGetValue(changeId,out var value)?value:((changeId<=25)?1:2));
+					fillPage=((fillPage!=num5)?num5:((num5!=1)?1:2));
+					levelAttempts++;
+					PressPage(fillPage);
+					Status=$"Looking for {text} on page {fillPage}.";
 				}
 			}
-			wanted = wanted.OrderBy(id => CrucibleBeastRank.EffectiveRank(configuration.CrucibleBeastRankLearned, configuration.CrucibleBeastRankFallback, id) ?? 999).ThenBy(id => id).Take(num2).ToList();
-		}
-
-		if(wanted.Count == 0) {
-			Stop($"Level Up Beasts: no eligible beasts under this board's rank cap of {cap}. Scan both bestiary pages first.");
-			return;
-		}
-
-		// Read current team from Pet Party roster
-		var roster = CruciblePetParty.Familiars();
-		if(roster.Count == 0) {
-			Status = "Waiting for the team list to load.";
-			return;
-		}
-
-		var registeredIds = roster.Where(f => f.Slot < 3).Select(f => f.CatalogueId).ToHashSet();
-
-		// Find the first wanted beast not yet registered
-		int toAdd = wanted.FirstOrDefault(id => !registeredIds.Contains(id));
-
-		if(toAdd == 0) {
-			// All wanted beasts are registered - done
-			levelAttempts = 0;
-			Advance(Step.LevelClosePetParty, "Team filled; closing the team window.", 60);
-			return;
-		}
-
-		if(DateTime.UtcNow < levelActionAt) return;
-
-		if(levelAttempts >= 14) {
-			Stop("Level Up Beasts: could not settle the team.");
-			return;
-		}
-
-		// Register the beast via Pet Party window
-		var familiar = roster.FirstOrDefault(f => f.CatalogueId == toAdd);
-		if(familiar == null) {
-			Stop($"Level Up Beasts: could not find {FamiliarName(toAdd)} in the team window.");
-			return;
-		}
-
-		string text = FamiliarName(toAdd);
-		if(!CruciblePetParty.GiveTo(familiar, out string result)) {
-			Stop("Level Up Beasts: could not register " + text + " in the team window: " + result);
-			return;
-		}
-
-		levelAttempts++;
-		levelTeamOverride[toAdd] = true;
-		levelActionAt = DateTime.UtcNow + Buffer;
-		Status = "Adding " + text + " to team.";
-	}
-
-	private void LevelClosePetParty() {
-		if(CruciblePetParty.IsOpen) {
-			if(!(DateTime.UtcNow < levelActionAt)) {
-				// Close the Pet Party window by clicking away or using dismiss
-				CrucibleContents.Dismiss("XBMPetParty", out string _);
-				levelActionAt = DateTime.UtcNow.AddSeconds(1.5);
-				if(++levelAttempts > 6) {
-					Stop("Level Up Beasts: could not close the team window.");
+			else if(fillHovered!=changeId) {
+				if(fillHovered!=0) {
+					CrucibleBestiaryReader.Hover(fillHovered,leave: true);
 				}
+				CrucibleBestiaryReader.Hover(changeId);
+				fillHovered=changeId;
+				levelActionAt=DateTime.UtcNow+Buffer;
+				Status="Pointing at "+text+".";
 			}
-			return;
-		}
-
-		levelOpenedNotebook = false;
-
-		// Build final team from levelTeamOverride
-		var finalTeam = new HashSet<int>();
-		foreach(var (id, selected) in levelTeamOverride) {
-			if(selected) finalTeam.Add(id);
-		}
-
-		// Fallback: read from the team composition roster
-		if(finalTeam.Count == 0) {
-			var roster = CruciblePetParty.Familiars();
-			foreach(var f in roster) {
-				if(f.Slot < 3) finalTeam.Add(f.CatalogueId);
+			else {
+				fillHovered=0;
+				if(!CrucibleBestiaryReader.Toggle(changeId)) {
+					Stop("Level Up Beasts: could not click "+text+" in the Master's Bestiary.");
+					return;
+				}
+				levelAttempts++;
+				DalamudApi.Log.Information("Level Up Beasts: clicked No.{Id} {Name} to {Action} it.",changeId,text,flag?"register":"unregister");
+				levelPending=changeId;
+				levelPendingSelected=flag;
+				levelPendingCount=list.Count;
+				levelPendingUntil=DateTime.UtcNow.AddSeconds(6.0);
+				levelActionAt=DateTime.UtcNow+Buffer;
+				Status=(flag?"Adding":"Removing")+" "+text+".";
 			}
 		}
-
-		if(finalTeam.Count == 0) {
-			Stop("Level Up Beasts: no familiar is registered after filling.");
-			return;
-		}
-
-		string text = string.Join(", ", from id in finalTeam.OrderBy(id => id)
-			select $"{FamiliarName(id)} ({CrucibleBeastRank.EffectiveRank(configuration.CrucibleBeastRankLearned, configuration.CrucibleBeastRankFallback, id)})");
-
-		Advance(Step.Challenge, "Team set: " + text + ". Waiting for Challenge This Board.");
 	}
-
-
-
 	private static IGameObject? FindLauda() {
-		return DalamudApi.ObjectTable.FirstOrDefault((IGameObject a) => a.IsTargetable && a.Name.TextValue.Equals("Lauda", StringComparison.OrdinalIgnoreCase) && Vector3.Distance(a.Position, LaudaPosition) < 15f);
+		return DalamudApi.ObjectTable.FirstOrDefault((IGameObject a) => a.IsTargetable&&a.Name.TextValue.Equals("Lauda",StringComparison.OrdinalIgnoreCase)&&Vector3.Distance(a.Position,LaudaPosition)<15f);
 	}
-
 	public void Dispose() {
 		Preparation.Dispose();
 		Diagnostics.Dispose();
 		Recorder.Dispose();
 		CrucibleFeedFeedback.Shared.Dispose();
-		DalamudApi.Framework.Update -= Update;
+		DalamudApi.Framework.Update-=Update;
 		Stop();
 	}
 }
