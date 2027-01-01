@@ -1007,7 +1007,7 @@ public sealed class PluginUI {
 		if(ImGui.Checkbox("Manually Choose Familiars",ref v21)) {
 			SelectCrucibleMode(v21?CrucibleMode.Manual:CrucibleMode.None);
 		}
-		SettingTip("Open the board and go to Team Composition as normal, but select your familiars by hand and click Challenge This Board yourself. The plugin will not auto-select familiars or auto-click Challenge. Once you enter the Crucible, normal AI pathing and combat takes over.");
+		SettingTip("Open the board and go to Team Composition as normal, but select your familiars by hand and click Challenge This Board yourself. The plugin will not auto-select familiars or auto-click Challenge; it waits up to 15 minutes for you, then accepts the duty confirmation. Once you enter the Crucible, normal AI pathing and combat takes over.");
 		int v15=configuration.CruciblePlayerBuyLimit;
 		ImGui.SetNextItemWidth(200f);
 		if(ImGui.SliderInt("Player beast gear per shop",ref v15,1,2)) {
@@ -1797,7 +1797,7 @@ public sealed class PluginUI {
 			list3.Add("manual");
 		}
 		Row("Team mode",(list3.Count>0)?string.Join(" + ",list3):"none");
-		Row("Recommended / suggested / leveling / manual","{OnOff(configuration.CrucibleRecommendedTeam)} / {OnOff(configuration.CrucibleSuggestedTeamMode)} / {OnOff(configuration.CrucibleLevelUpBeasts)} / {OnOff(configuration.CrucibleManuallyChooseFamiliars)}");
+		Row("Recommended / suggested / leveling / manual",$"{OnOff(configuration.CrucibleRecommendedTeam)} / {OnOff(configuration.CrucibleSuggestedTeamMode)} / {OnOff(configuration.CrucibleLevelUpBeasts)} / {OnOff(configuration.CrucibleManuallyChooseFamiliars)}");
 		Section("BossMod");
 		Row("Answering",YesNo(bossMod.IsInstalled));
 		Row("In Crucible fight",YesNo(bossMod.InCrucibleEncounter));

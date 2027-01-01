@@ -92,6 +92,7 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 	public CruciblePreparationService Preparation { get; }
 	public CrucibleDiagnostics Diagnostics { get; }=new CrucibleDiagnostics();
 	public CrucibleClickRecorder Recorder { get; }=CrucibleClickRecorder.Shared;
+	private const int ManualChoiceSeconds=900;
 	private static Vector3 LaudaPosition => CrucibleEntryRules.LaudaPosition;
 	public bool IsRunning => step!=Step.Idle;
 	public string Status { get; private set; }="Ready. Choose a board and team option.";
@@ -250,6 +251,10 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 			if(DateTime.UtcNow>deadline) {
 				Stop("Timed out: "+Status+" Use Inspect windows to identify the missing control.");
 			}
+			else if(this.step==Step.Challenge&&configuration.CrucibleManuallyChooseFamiliars&&(DalamudApi.Condition[ConditionFlag.BetweenAreas]||DalamudApi.Condition[ConditionFlag.BoundByDuty])) {
+				// The player pressed Commence before this did.
+				Advance(Step.Entering,"Waiting to enter the Crucible.",120);
+			}
 			else if(DalamudApi.Condition[ConditionFlag.BetweenAreas]||DalamudApi.Condition[ConditionFlag.BetweenAreas51]||DalamudApi.ObjectTable.LocalPlayer==null||DalamudApi.PlayerState.ClassJob.RowId==0) {
 				Step step=this.step;
 				if((step!=Step.Travel&&step!=Step.Entering)||1==0) {
@@ -365,8 +370,8 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				case Step.Team:
 				if(CrucibleUi.Has("Challenge This Board")) {
 					if(configuration.CrucibleManuallyChooseFamiliars) {
-						Status="Manually select your familiars, then click Challenge This Board.";
-						return;
+						Advance(Step.Challenge,"Choose your familiars, then click Challenge This Board.",ManualChoiceSeconds);
+						break;
 					}
 					if(configuration.CrucibleSuggestedTeamMode&&CrucibleSuggestedTeam.EntryPool(configuration).Count>0) {
 						levelSuggested=true;
@@ -433,6 +438,13 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 				}
 				break;
 				case Step.Challenge: {
+					if(configuration.CrucibleManuallyChooseFamiliars) {
+						// The player presses Challenge This Board; the duty confirmation opening is what shows they did.
+						if(CrucibleUi.Commence(BoardName)) {
+							Advance(Step.Entering,"Waiting to enter the Crucible.",120);
+						}
+						break;
+					}
 					int? num=CrucibleDifficulty.Current();
 					if(num.HasValue) {
 						int valueOrDefault=num.GetValueOrDefault();
@@ -443,13 +455,6 @@ public sealed class BeastmasterCrucibleService : IDisposable {
 							Advance(Step.Difficulty,"Difficulty reads "+CrucibleDifficulty.NameOf(valueOrDefault)+"; setting it again.",40);
 							break;
 						}
-					}
-					if(configuration.CrucibleManuallyChooseFamiliars) {
-						// User clicks Challenge This Board themselves; detect when they have
-						if(!CrucibleUi.Has("Challenge This Board")) {
-							Advance(Step.Commence,"User challenged the board; waiting for duty confirmation.");
-						}
-						break;
 					}
 					if(CrucibleUi.Click("Challenge This Board")) {
 						Advance(Step.Commence,"Waiting for duty confirmation.");
